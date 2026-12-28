@@ -9,6 +9,7 @@
         <StartupObject>STranslate.App</StartupObject>
         <!--// Avoid generating redundant assembly attributes //-->
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <SelfContained>true</SelfContained>
         <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
         <ApplicationIcon>Resources\app.ico</ApplicationIcon>
         <ApplicationManifest>app.manifest</ApplicationManifest>

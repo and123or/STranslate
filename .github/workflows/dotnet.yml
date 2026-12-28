@@ -1,8 +1,8 @@
 name: Public STranslate (self-contained)
 
-# 自包含 win-x64 构建：产物通过 Actions Artifacts 下载，无需 Token、无需公开发布 Release
+# 自包含 win-x64 构建：产物上传 Artifacts，并自动发布到本 Fork 的 Releases
 permissions:
-  contents: read
+  contents: write
 
 on:
   workflow_dispatch:
@@ -11,11 +11,6 @@ on:
         description: '版本号（例如 2.0.12）'
         required: true
         default: '2.0.12'
-  push:
-    tags:
-      - "*"
-  release:
-    types: [published]
 
 jobs:
   build:
@@ -30,11 +25,17 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build self-contained
+        id: build
         shell: pwsh
         env:
           VERSION: ${{ github.event.inputs.version || github.ref_name }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+
+          $cleanVer = $env:VERSION -replace '^v', ''
+          "clean=$cleanVer" >> $env:GITHUB_OUTPUT
+          "tag=v$cleanVer" >> $env:GITHUB_OUTPUT
+
           .\build.ps1 $env:VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -48,8 +49,7 @@ jobs:
           }
           Write-Host "自包含产物校验通过" -ForegroundColor Green
 
-          $cleanVersion = $env:VERSION -replace '^v', ''
-          $zip = ".\publish\STranslate-$cleanVersion-selfcontained-win-x64.zip"
+          $zip = ".\publish\STranslate-$cleanVer-selfcontained-win-x64.zip"
           New-Item -ItemType Directory -Force -Path .\publish | Out-Null
           Compress-Archive -Path "$out\*" -DestinationPath $zip -Force
           Write-Host "已生成: $zip" -ForegroundColor Green
@@ -60,3 +60,19 @@ jobs:
           name: STranslate-selfcontained-win-x64
           path: publish/*-selfcontained-win-x64.zip
           if-no-files-found: error
+
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: STranslate-selfcontained-win-x64
+          path: release-assets
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.build.outputs.tag }}
+          name: ${{ steps.build.outputs.tag }} (self-contained win-x64)
+          body: 由 Fork 的 GitHub Actions 自动构建的自包含版本（win-x64，内置 .NET 运行时）。
+          draft: false
+          prerelease: false
+          files: release-assets/*-selfcontained-win-x64.zip

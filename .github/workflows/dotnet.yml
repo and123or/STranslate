@@ -1,48 +1,62 @@
-name: Public STranslate
+name: Public STranslate (self-contained)
 
-# https://github.com/softprops/action-gh-release/issues/236#issuecomment-1150530128
-# 无需 Token 即可发布
+# 自包含 win-x64 构建：产物通过 Actions Artifacts 下载，无需 Token、无需公开发布 Release
 permissions:
-  contents: write
+  contents: read
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（例如 2.0.12）'
+        required: true
+        default: '2.0.12'
   push:
     tags:
-      - "*" # Push events to matching *, i.e. 1.0, 20.15.10
+      - "*"
+  release:
+    types: [published]
 
 jobs:
   build:
-    runs-on: windows-latest # 添加EnableWindowsTargeting可支持跨平台编译WPF项目
-
+    runs-on: windows-latest
     steps:
-    - name: Checkout
-      uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
 
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: '10.0.x'
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
 
-    - name: Install vpk
-      run: dotnet tool install -g vpk
+      - name: Build self-contained
+        shell: pwsh
+        env:
+          VERSION: ${{ github.event.inputs.version || github.ref_name }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          .\build.ps1 $env:VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    - name: Build and Pack
-      shell: pwsh
-      env:
-        VERSION: ${{ github.ref_name }}
-        REPO_URL: ${{ github.server_url }}/${{ github.repository }}
-      run: |
-        .\build.ps1 $env:VERSION
-        .\post_build.ps1 -Version $env:VERSION -RepoUrl $env:REPO_URL
+          $out = ".\src\.artifacts\Release"
+          $required = @('hostfxr.dll', 'System.Private.CoreLib.dll', 'z_stranslate_host.exe', 'STranslate.dll')
+          foreach ($f in $required) {
+            if (-not (Test-Path (Join-Path $out $f))) { throw "缺少自包含运行时/主程序文件: $f" }
+          }
+          if (-not ((Test-Path (Join-Path $out 'clr.dll')) -or (Test-Path (Join-Path $out 'coreclr.dll')))) {
+            throw "未找到 CLR 运行时文件 (clr.dll / coreclr.dll)"
+          }
+          Write-Host "自包含产物校验通过" -ForegroundColor Green
 
-    - name: Release
-      uses: softprops/action-gh-release@v3
-      if: startsWith(github.ref, 'refs/tags/')
-      with:
-        tag_name: ${{ github.ref_name }}
-        body_path: CHANGELOG.md
-        draft: false # 设置为 false 可立即发布版本
-        files: |
-          publish/*
+          $cleanVersion = $env:VERSION -replace '^v', ''
+          $zip = ".\publish\STranslate-$cleanVersion-selfcontained-win-x64.zip"
+          New-Item -ItemType Directory -Force -Path .\publish | Out-Null
+          Compress-Archive -Path "$out\*" -DestinationPath $zip -Force
+          Write-Host "已生成: $zip" -ForegroundColor Green
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: STranslate-selfcontained-win-x64
+          path: publish/*-selfcontained-win-x64.zip
+          if-no-files-found: error

@@ -74,6 +74,11 @@ dotnet build .\src\STranslate.slnx `
   /p:PackageVersion=$CleanVersion `
   /p:InformationalVersion=$CleanVersion
 
+dotnet publish .\src\STranslate\STranslate.csproj `
+  --configuration Release --no-incremental `
+  -o .\src\.artifacts\Release\ `
+  /p:Version=$CleanVersion /p:InformationalVersion=$CleanVersion `
+  /p:DeleteExistingFiles=false
 
 # 还原 FodyWeavers.xml
 Log "正在还原 FodyWeavers.xml SolutionAssemblyInfo.cs..."

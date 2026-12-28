@@ -75,7 +75,7 @@ dotnet build .\src\STranslate.slnx `
   /p:InformationalVersion=$CleanVersion
 
 dotnet publish .\src\STranslate\STranslate.csproj `
-  --configuration Release --no-incremental `
+  --configuration Release `
   -o .\src\.artifacts\Release\ `
   /p:Version=$CleanVersion /p:InformationalVersion=$CleanVersion `
   /p:DeleteExistingFiles=false
